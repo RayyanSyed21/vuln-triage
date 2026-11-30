@@ -35,7 +35,13 @@ if [ -z "$ACR" ]; then
   az acr create -g $RG -n $ACR --sku Basic --admin-enabled true -o none
 fi
 echo "== registry $ACR"
-az acr build -r $ACR -t api:v1 -f Dockerfile.api . -o none
+# Free-trial subscriptions block ACR Tasks (TasksOperationsNotAllowed). In that case
+# build locally and `docker push $ACR.azurecr.io/api:v1`; this step then skips the build.
+if az acr repository show -n $ACR --image api:v1 -o none 2>/dev/null; then
+  echo "== image api:v1 already in $ACR, skipping build"
+else
+  az acr build -r $ACR -t api:v1 -f Dockerfile.api . -o none
+fi
 
 # 4. Container Apps environment + the app (0.5 vCPU, 1 GiB, scale 0-1, public HTTPS ingress).
 az containerapp env show -g $RG -n $ENV_NAME -o none 2>/dev/null \
