@@ -1,0 +1,52 @@
+# CS4 deliverable 5: build the API product's Docker image and deploy it to
+# Google Cloud Run on every push that changes the app. No stored keys: GitHub's
+# OIDC token is exchanged for short-lived Google credentials (deploy/gcp-github-wif.sh).
+name: Deploy API product to Cloud Run
+
+on:
+  push:
+    branches: [main, cs4/cloud-deploy]
+    paths: [app.py, Dockerfile.api, requirements-api.txt, .github/workflows/deploy-cloud-run.yml]
+  workflow_dispatch:   # also allows a manual "Run workflow" button
+
+permissions:
+  contents: read
+  id-token: write      # needed to request GitHub's OIDC token
+
+env:
+  PROJECT_ID: vuln-triage-cs4
+  REGION: us-east1
+  SERVICE: vuln-triage-api
+  IMAGE: us-east1-docker.pkg.dev/vuln-triage-cs4/vuln-triage/api
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (keyless)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/402542765571/locations/global/workloadIdentityPools/github/providers/github-oidc
+          service_account: github-deployer@vuln-triage-cs4.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push the image (tagged with the commit SHA)
+        run: |
+          gcloud auth configure-docker us-east1-docker.pkg.dev -q
+          docker build -f Dockerfile.api -t "$IMAGE:${{ github.sha }}" .
+          docker push "$IMAGE:${{ github.sha }}"
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" --image "$IMAGE:${{ github.sha }}" --region "$REGION" \
+            --allow-unauthenticated --port 8080 --set-secrets HF_TOKEN=hf-token:latest \
+            --memory 1Gi --max-instances 2
+
+      - name: Smoke test the live URL
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+          curl -fsS -o /dev/null -w "HTTP %{http_code}\n" "$URL/"
+          echo "Deployed: $URL" >> "$GITHUB_STEP_SUMMARY"
