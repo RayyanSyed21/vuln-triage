@@ -1,0 +1,21 @@
+# CS4: slim image of the API-based product for Cloud Run / Azure Container Apps / AWS ECS.
+# No torch, no local model, no node exporter: the clouds only run the remote backend.
+FROM python:3.13-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PRODUCT_MODE=remote \
+    GRADIO_SERVER_PORT=8080
+
+WORKDIR /app
+
+COPY requirements-api.txt .
+RUN pip install -r requirements-api.txt
+
+COPY app.py .
+
+# All three clouds route public traffic to this one port.
+# HF_TOKEN is NOT set here: each cloud injects it as a secret at run time.
+EXPOSE 8080
+
+CMD ["python", "app.py"]

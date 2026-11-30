@@ -1,0 +1,6 @@
+# CS4: only what the API-based product needs (no torch/transformers).
+# Same pins as requirements.txt; pip resolves their own dependencies.
+gradio==6.26.0
+huggingface_hub==1.29.0
+python-dotenv==1.2.3
+prometheus-client==0.21.1
