@@ -58,6 +58,9 @@ if [ "$SG" = "None" ]; then
 fi
 
 # 6. Cluster + service: one Fargate task with a public IP.
+# A brand-new account lacks ECS's service-linked role; create-service fails without it.
+aws iam get-role --role-name AWSServiceRoleForECS >/dev/null 2>&1 \
+  || { aws iam create-service-linked-role --aws-service-name ecs.amazonaws.com >/dev/null; sleep 15; }
 aws ecs create-cluster --cluster-name $NAME >/dev/null
 if aws ecs describe-services --cluster $NAME --services $NAME --query 'services[?status==`ACTIVE`].serviceName' --output text | grep -q $NAME; then
   aws ecs update-service --cluster $NAME --service $NAME --task-definition $NAME --force-new-deployment >/dev/null
