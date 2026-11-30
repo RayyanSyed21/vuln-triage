@@ -48,5 +48,15 @@ jobs:
       - name: Smoke test the live URL
         run: |
           URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
-          curl -fsS -o /dev/null -w "HTTP %{http_code}\n" "$URL/"
-          echo "Deployed: $URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Service URL: $URL"
+          # A new revision can return an error for its first few seconds, so retry.
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$URL/" || true)
+            echo "attempt $i: HTTP $code"
+            if [ "$code" = "200" ]; then
+              echo "Deployed and healthy: $URL" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
